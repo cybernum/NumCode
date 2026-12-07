@@ -1,3 +1,4 @@
+/* NumCode app: Supabase login, quizzes, points, teacher tools. */
 (() => {
   "use strict";
   const $ = (s) => document.querySelector(s);
@@ -11,9 +12,11 @@
   const say = (box, t, bad) => { box.textContent = t; box.className = "msg" + (bad ? " bad" : ""); };
   const field = (label, type, id) => { const w = el("div", "fld"); const l = el("label", "", label); l.htmlFor = id; const i = el("input", "field"); i.id = id; i.type = type; w.append(l, i); return [w, i]; };
   async function load() {
-    const { data: { session } } = await sb.auth.getSession();
     me = null;
-    if (session) { const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); me = data; }
+    try { /* if Supabase cannot be reached, carry on as logged out so pages still show */
+      const { data: { session } } = await sb.auth.getSession();
+      if (session) { const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); me = data; }
+    } catch (e) { me = null; }
     document.querySelectorAll('.nav-links a[href="account.html"]').forEach((a) => { a.textContent = me ? me.name.split(" ")[0] : "Log in"; });
   }
 
