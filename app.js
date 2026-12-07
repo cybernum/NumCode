@@ -13,16 +13,18 @@
   const field = (label, type, id) => { const w = el("div", "fld"); const l = el("label", "", label); l.htmlFor = id; const i = el("input", "field"); i.id = id; i.type = type; w.append(l, i); return [w, i]; };
   async function load() {
     me = null;
-    try { /* if Supabase cannot be reached, carry on as logged out so pages still show */
-      const { data: { session } } = await sb.auth.getSession();
-      if (session) { const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); me = data; }
+    try { /* if Supabase cannot be reached (or is too slow), carry on as logged out so pages still show */
+      await Promise.race([(async () => {
+        const { data: { session } } = await sb.auth.getSession();
+        if (session) { const { data } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle(); me = data; }
+      })(), new Promise((r) => setTimeout(r, 6000))]);
     } catch (e) { me = null; }
     document.querySelectorAll('.nav-links a[href="account.html"]').forEach((a) => { a.textContent = me ? me.name.split(" ")[0] : "Log in"; });
   }
 
   /* ---------- Account ---------- */
   async function account() {
-    const box = $("#auth-box"); box.replaceChildren(); await load();
+    const box = $("#auth-box"); box.textContent = "Checking your login…"; await load(); box.replaceChildren();
     const note = el("p", "msg"); note.setAttribute("aria-live", "polite");
     if (!me) {
       const [n, name] = field("Name (for new accounts)", "text", "nm"), [e, email] = field("Email", "email", "em"), [p, pw] = field("Password (6+ characters)", "password", "pw");
@@ -117,8 +119,11 @@
     }
     return t;
   }
+  let screen = 0;
   async function quizHome() {
-    const box = $("#quiz-app"); box.replaceChildren(); await load();
+    const mine = ++screen;
+    const draw = () => {
+    const box = $("#quiz-app"); box.replaceChildren();
     box.append(el("p", "", me ? "Signed in as " + me.name + ". Results and points are saved." : "You are not logged in. You can practice, but results are only saved when you log in."));
     const g = el("div", "grid g3");
     Object.keys(P).forEach((k) => { const qs = P[k][2], nc = qs.filter((x) => !Array.isArray(x)).length, c = el("article", "card"), b = el("button", "btn", "Start"); c.append(el("h3", "", P[k][0]), el("p", "", qs.length + " questions (" + nc + " type-the-code) · 1 point each"), b); b.onclick = () => run({ code: "practice-" + k, title: P[k][0], lang: k, lesson: P[k][1], questions: qs.map((x) => Array.isArray(x) ? { q: x[0], o: x[1], a: x[2], why: x[3], tip: x[4] } : x) }); g.appendChild(c); });
@@ -127,8 +132,13 @@
     b.onclick = async () => { if (!me) return say(note, "Log in first to join a teacher's quiz.", 1); const { data } = await sb.rpc("get_quiz", { p_code: code.value.trim() }); data && data[0] ? run(data[0]) : say(note, "No quiz found with that code.", 1); };
     const mk = el("a", "btn btn-ghost", "Make your own quiz"); mk.href = "teacher.html";
     box.append(el("h3", "", "Have a quiz code?"), f, b, note, el("h3", "", "Want to write questions?"), mk);
+    };
+    draw(); /* show the quizzes straight away, then update once the login check finishes */
+    await load();
+    if (mine === screen) draw();
   }
   function run(qz, retry) {
+    screen++;
     const box = $("#quiz-app"); let i = 0, score = 0; const log = [], lang = qz.lang || "";
     const step = () => {
       box.replaceChildren();
@@ -195,7 +205,7 @@
 
   /* ---------- Teacher ---------- */
   async function teacher() {
-    const box = $("#teacher-app"); box.replaceChildren(); await load();
+    const box = $("#teacher-app"); box.textContent = "Checking your login…"; await load(); box.replaceChildren();
     if (!me) { box.append(el("p", "", "Log in on the Account page to make quizzes.")); return; }
     const [t, title] = field("Quiz title", "text", "qt"), ta = el("textarea", "field"), note = el("p", "msg"), b = el("button", "btn", "Create quiz");
     ta.id = "qq"; ta.rows = 7; ta.placeholder = "One question per line:\nWhat does CSS stand for? | Cascading Style Sheets | Computer Style Sheets | Creative Style System | 1";
